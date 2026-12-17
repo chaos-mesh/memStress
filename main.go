@@ -21,8 +21,10 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	humanize "github.com/dustin/go-humanize"
 	psutil "github.com/shirou/gopsutil/v4/mem"
@@ -35,11 +37,21 @@ var (
 	client     bool
 )
 
-func init() {
-	flag.StringVar(&memSize, "size", "0KB", "size of memory you want to allocate")
-	flag.StringVar(&growthTime, "time", "0s", "time to reach the size of memory you allocated")
-	flag.IntVar(&workers, "workers", 1, "number of workers allocating memory")
-	flag.BoolVar(&client, "client", false, "the process runs as a client")
+func parseFlags(fs *flag.FlagSet, args []string) error {
+	fs.StringVar(&memSize, "size", "0KB", "total memory without spaces, e.g. 64MiB or 1%")
+	fs.StringVar(&growthTime, "time", "0s", "time to reach the size of memory you allocated")
+	fs.IntVar(&workers, "workers", 1, "number of workers allocating memory")
+	fs.BoolVar(&client, "client", false, "the process runs as a client")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return fmt.Errorf("unexpected argument %q (write sizes without spaces, e.g. --size 64MiB)", fs.Arg(0))
+	}
+	if strings.IndexFunc(memSize, unicode.IsSpace) >= 0 {
+		return fmt.Errorf("invalid --size %q: use a size without whitespace, e.g. 64MiB", memSize)
+	}
+	return nil
 }
 
 func linearGrow(data []byte, length uint64, timeLine time.Duration) {
@@ -94,7 +106,10 @@ func run(length uint64, timeLine time.Duration) {
 }
 
 func main() {
-	flag.Parse()
+	if err := parseFlags(flag.CommandLine, os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
 	if !client {
 		workQueue := make(chan struct{}, workers)
 		initialWorkers := workers
@@ -107,7 +122,7 @@ func main() {
 			}
 			go func() {
 				cmd := exec.Command("memStress", "--size", memSize, "--workers", fmt.Sprintf("%d", workers),
-					"--time", growthTime, "--client", "1")
+					"--time", growthTime, "--client")
 				cmd.SysProcAttr = &syscall.SysProcAttr{
 					Pdeathsig: syscall.SIGTERM,
 				}

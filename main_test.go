@@ -16,10 +16,31 @@
 package main
 
 import (
+	"flag"
 	"os"
 	"testing"
 	"time"
 )
+
+func TestSizeArguments(t *testing.T) {
+	for _, tc := range []struct {
+		args  []string
+		valid bool
+	}{
+		{[]string{"--size", "100MiB"}, true},
+		{[]string{"-size", "100"}, true},
+		{[]string{"--size", "25%", "--workers", "2", "--time", "0s", "--client"}, true},
+		{[]string{"--size", "100 MiB"}, false},
+		{[]string{"--size", "100", "MiB"}, false},
+		{[]string{"--size=100MiB "}, false},
+		{[]string{"--size", "100\tMiB"}, false},
+	} {
+		fs := flag.NewFlagSet("memStress", flag.ContinueOnError)
+		if err := parseFlags(fs, tc.args); (err == nil) != tc.valid {
+			t.Errorf("args %q: expected valid=%t, got %v", tc.args, tc.valid, err)
+		}
+	}
+}
 
 func TestLinearGrowSubMillisecond(t *testing.T) {
 	pageSize := os.Getpagesize()

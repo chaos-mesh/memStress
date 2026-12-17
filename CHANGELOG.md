@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Write memory sizes without whitespace, for example `--size 64MiB`. Quoted sizes with spaces and separate unit arguments are rejected before workers start.
+
 ## [0.4.0] - 2026-11-19
 
 ### Changed
