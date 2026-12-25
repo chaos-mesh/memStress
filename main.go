@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -105,6 +106,50 @@ func run(length uint64, timeLine time.Duration) {
 	}
 }
 
+// cgroup v1 reports "no limit" as a value near math.MaxInt64 (the kernel's
+// PAGE_COUNTER_MAX). Real machines are far below this threshold.
+const cgroupUnlimitedThreshold = uint64(1) << 62
+
+// memoryTotal returns the base for percentage sizes: the cgroup memory limit
+// when one is set, otherwise the kernel's total memory. procfs alone reports
+// the node's memory inside a container, not the container's limit.
+func memoryTotal() uint64 {
+	if limit, ok := cgroupMemoryLimitAt("/sys/fs/cgroup"); ok {
+		return limit
+	}
+	memInfo, err := psutil.VirtualMemory()
+	if err != nil {
+		return 0
+	}
+	return memInfo.Total
+}
+
+// cgroupMemoryLimitAt reads the memory limit from the cgroup hierarchy rooted
+// at root, preferring cgroup v2 (memory.max) over v1 (memory.limit_in_bytes).
+// ok is false when no finite limit is set.
+func cgroupMemoryLimitAt(root string) (uint64, bool) {
+	if _, err := os.Stat(filepath.Join(root, "cgroup.controllers")); err == nil {
+		return readCgroupMemoryLimit(filepath.Join(root, "memory.max"))
+	}
+	return readCgroupMemoryLimit(filepath.Join(root, "memory", "memory.limit_in_bytes"))
+}
+
+func readCgroupMemoryLimit(path string) (uint64, bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, false
+	}
+	value := strings.TrimSpace(string(data))
+	if value == "max" {
+		return 0, false
+	}
+	limit, err := strconv.ParseUint(value, 10, 64)
+	if err != nil || limit >= cgroupUnlimitedThreshold {
+		return 0, false
+	}
+	return limit, true
+}
+
 func main() {
 	if err := parseFlags(flag.CommandLine, os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -134,7 +179,6 @@ func main() {
 			}()
 		}
 	} else {
-		memInfo, _ := psutil.VirtualMemory()
 		var length uint64
 
 		if memSize[len(memSize)-1] != '%' {
@@ -149,7 +193,7 @@ func main() {
 			if err != nil {
 				fmt.Println(err)
 			}
-			length = uint64(float64(memInfo.Total) / 100.0 * percentage)
+			length = uint64(float64(memoryTotal()) / 100.0 * percentage)
 		}
 
 		timeLine, err := time.ParseDuration(growthTime)

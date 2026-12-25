@@ -18,6 +18,7 @@ package main
 import (
 	"flag"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -55,5 +56,70 @@ func TestLinearGrowSubMillisecond(t *testing.T) {
 		if data[i] != 0 {
 			t.Errorf("page %d was not touched", i/pageSize)
 		}
+	}
+}
+
+func TestCgroupMemoryLimitAt(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		want  uint64
+		ok    bool
+	}{
+		{
+			name: "v2 finite limit",
+			files: map[string]string{
+				"cgroup.controllers": "memory\n",
+				"memory.max":         "67108864\n",
+			},
+			want: 67108864,
+			ok:   true,
+		},
+		{
+			name: "v2 unlimited",
+			files: map[string]string{
+				"cgroup.controllers": "memory\n",
+				"memory.max":         "max\n",
+			},
+			ok: false,
+		},
+		{
+			name: "v1 finite limit",
+			files: map[string]string{
+				"memory/memory.limit_in_bytes": "67108864\n",
+			},
+			want: 67108864,
+			ok:   true,
+		},
+		{
+			name: "v1 unlimited sentinel",
+			files: map[string]string{
+				"memory/memory.limit_in_bytes": "9221111107710807807\n",
+			},
+			ok: false,
+		},
+		{
+			name:  "no cgroup files",
+			files: map[string]string{},
+			ok:    false,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for name, content := range tc.files {
+				path := filepath.Join(root, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			got, ok := cgroupMemoryLimitAt(root)
+			if ok != tc.ok || (ok && got != tc.want) {
+				t.Errorf("cgroupMemoryLimitAt() = (%d, %t), want (%d, %t)", got, ok, tc.want, tc.ok)
+			}
+		})
 	}
 }
