@@ -22,6 +22,10 @@ Format Go changes with `gofmt` and use its standard indentation. Keep standard-l
 
 Use Go's standard `testing` package. Put tests in `*_test.go` files and name them `Test<Behavior>`, following `TestLinearGrowSubMillisecond`. Run `go test ./...` on Linux. Add targeted regression tests for allocation or worker changes. CI runs `make vet` and `make build` with the Go toolchain installed on the runner.
 
-## Commit & Pull Request Guidelines
+## Commits, Pull Requests, and Changelog
 
-Follow recent commit subjects with a short imperative summary and a prefix such as `fix:`, `fix(workers):`, or `chore:`. Sign off every commit with `git commit -s`. In pull requests, explain the behavior change, link related issues when available, and report the checks you ran.
+Summarize the main change in a short imperative commit subject with a prefix such as `fix:`, `fix(workers):`, or `chore:`. Omit the body unless the reason needs explanation. Sign off every commit with `git commit -s`.
+
+In PR descriptions, briefly explain the problem and what changed. Link related issues when available and summarize the checks you ran. Leave debugging history, local test details, commands, and logs out of the PR.
+
+Keep changelog entries short. Focus on user-visible changes and essential compatibility or upgrade notes. For changes merged via PRs, end each entry with Markdown links to all relevant PRs.
